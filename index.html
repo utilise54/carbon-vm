@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calculateur d'Empreinte CO2 pour VM</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" xintegrity="sha384-n8MVd4RsNIU0KOVEMeaMurHnH2ztVeBBAMvuntYMbNBbLpnC9RM0LSvxLoddeIE3" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js" xintegrity="sha384-XjKyOOlGwcjNTAIQHIpgOno0Hl1YQqzUOEleOLALmuqehneUG+vnGctmUb0ZY0l8" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js" xintegrity="sha384-+VBxd3r6XgURycqtZ117nYw44OOcIax56Z4dCRWbxyPt0Koah1uHoK0o4+/RRE05" crossorigin="anonymous"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .katex-display { margin: 0.5em 0; }
+        .result-card {
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 0.75rem;
+            padding: 1.5rem;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+        }
+        .loader {
+            border: 5px solid #f3f3f3;
+            border-top: 5px solid #3498db;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800">
+
+<div class="container mx-auto p-4 md:p-8">
+    <header class="text-center mb-8">
+        <h1 class="text-4xl font-bold text-gray-900">Calculateur d'Empreinte CO2 pour VM</h1>
+        <p class="text-lg text-gray-600 mt-2">Estimez l'empreinte carbone de vos machines virtuelles sur une année.</p>
+    </header>
+
+    <div id="loader" class="flex flex-col items-center justify-center h-64">
+        <div class="loader"></div>
+        <p class="mt-4 text-gray-600">Chargement des données d'intensité carbone de RTE...</p>
+    </div>
+
+    <main id="main-content" class="hidden">
+        <!-- Mode Selector -->
+        <div class="flex justify-center mb-8">
+            <div class="bg-gray-200 rounded-lg p-1 flex space-x-1">
+                <button id="btn-simple" class="px-4 py-2 text-sm font-semibold rounded-md bg-white text-gray-800 shadow">Mode Simple</button>
+                <button id="btn-advanced" class="px-4 py-2 text-sm font-semibold rounded-md bg-transparent text-gray-600">Mode Avancé</button>
+            </div>
+        </div>
+
+        <!-- Forms -->
+        <div class="max-w-4xl mx-auto space-y-8">
+            <!-- Simple Mode Form -->
+            <div id="simple-mode">
+                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-200">
+                    <h2 class="text-2xl font-semibold mb-4 text-center">Estimation Rapide</h2>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                            <label for="simple-vcpu" class="block text-sm font-medium text-gray-700">Nombre de vCPUs de la VM</label>
+                            <input type="number" id="simple-vcpu" value="4" class="live-update mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
+                        </div>
+                        <div>
+                            <label for="simple-hours" class="block text-sm font-medium text-gray-700">Heures actives par jour (moyenne)</label>
+                            <input type="number" id="simple-hours" value="8" class="live-update mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Advanced Mode Form -->
+            <div id="advanced-mode" class="hidden">
+                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-200 space-y-6">
+                    <h2 class="text-2xl font-semibold mb-4 text-center">Configuration Détaillée</h2>
+
+                    <!-- VM & Server Params -->
+                    <fieldset class="border p-4 rounded-lg">
+                        <legend class="text-lg font-medium px-2">Paramètres VM & Serveur</legend>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-2">
+                            <div>
+                                <label for="adv-vm-vcpu" class="block text-sm font-medium">vCPUs de la VM</label>
+                                <input type="number" id="adv-vm-vcpu" value="4" class="live-update mt-1 w-full rounded-md border-gray-300 shadow-sm text-sm">
+                            </div>
+                            <div>
+                                <label for="adv-server-vcpu" class="block text-sm font-medium">vCPUs physiques du serveur</label>
+                                <input type="number" id="adv-server-vcpu" value="64" class="live-update mt-1 w-full rounded-md border-gray-300 shadow-sm text-sm">
+                            </div>
+                            <div>
+                                <label for="adv-allocated-vcpu" class="block text-sm font-medium">Total vCPUs alloués (serveur)</label>
+                                <input type="number" id="adv-allocated-vcpu" value="48" class="live-update mt-1 w-full rounded-md border-gray-300 shadow-sm text-sm">
+                            </div>
+                        </div>
+                    </fieldset>
+
+                    <!-- Infrastructure Params -->
+                    <fieldset class="border p-4 rounded-lg">
+                        <legend class="text-lg font-medium px-2">Paramètres Infrastructure</legend>
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mt-2">
+                            <div>
+                                <label for="adv-power" class="block text-sm font-medium">Puissance serveur (W)</label>
+                                <input type="number" id="adv-power" value="500" class="live-update mt-1 w-full rounded-md border-gray-300 shadow-sm text-sm">
+                            </div>
+                            <div>
+                                <label for="adv-pue" class="block text-sm font-medium">PUE Datacenter</label>
+                                <input type="number" step="0.01" id="adv-pue" value="1.4" class="live-update mt-1 w-full rounded-md border-gray-300 shadow-sm text-sm">
+                            </div>
+                            <div>
+                                <label for="adv-lifespan" class="block text-sm font-medium">Durée de vie serveur (ans)</label>
+                                <input type="number" id="adv-lifespan" value="4" class="live-update mt-1 w-full rounded-md border-gray-300 shadow-sm text-sm">
+                            </div>
+                            <div>
+                                <label for="adv-fab-footprint" class="block text-sm font-medium">Empreinte fabrication (kgCO2eq)</label>
+                                <input type="number" id="adv-fab-footprint" value="1500" class="live-update mt-1 w-full rounded-md border-gray-300 shadow-sm text-sm">
+                            </div>
+                        </div>
+                    </fieldset>
+
+                    <!-- Scheduler -->
+                    <fieldset class="border p-4 rounded-lg">
+                        <legend class="text-lg font-medium px-2">Planificateur d'activité de la VM</legend>
+                        <p class="text-sm text-gray-500 mb-4">La VM est active si l'heure, le jour ET le mois correspondants sont cochés.</p>
+
+                        <div class="space-y-6">
+                            <div>
+                                <h4 class="font-medium mb-2">Heures de la journée</h4>
+                                <div id="hourly-scheduler" class="grid grid-cols-6 md:grid-cols-8 lg:grid-cols-12 gap-x-4 gap-y-2"></div>
+                            </div>
+                            <div>
+                                <h4 class="font-medium mb-2">Jours de la semaine</h4>
+                                <div id="daily-scheduler" class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-7 gap-x-4 gap-y-2"></div>
+                            </div>
+                            <div>
+                                <h4 class="font-medium mb-2">Mois de l'année</h4>
+                                <div id="monthly-scheduler" class="grid grid-cols-4 md:grid-cols-6 lg:grid-cols-12 gap-x-4 gap-y-2"></div>
+                            </div>
+                        </div>
+                    </fieldset>
+                </div>
+            </div>
+        </div>
+
+        <!-- Results Section -->
+        <div id="results-section" class="mt-12 max-w-6xl mx-auto hidden">
+            <h2 class="text-3xl font-bold text-center mb-6">Résultats de la simulation</h2>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8 text-center">
+                <div class="result-card">
+                    <h3 class="text-lg text-gray-500">Opérationnelle</h3>
+                    <p id="result-operational" class="text-3xl font-bold text-blue-600"></p>
+                </div>
+                <div class="result-card">
+                    <h3 class="text-lg text-gray-500">Fabrication (Amortie)</h3>
+                    <p id="result-amortized" class="text-3xl font-bold text-green-600"></p>
+                </div>
+                <div class="result-card bg-indigo-50 border-indigo-200">
+                    <h3 class="text-lg text-indigo-500">Empreinte Totale Annuelle</h3>
+                    <p id="result-total" class="text-4xl font-extrabold text-indigo-700"></p>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <div class="result-card">
+                    <h3 class="text-xl font-semibold mb-4">Équations utilisées</h3>
+                    <div id="equations" class="text-sm space-y-4"></div>
+                </div>
+                <div class="result-card">
+                    <h3 class="text-xl font-semibold mb-2">Consommation journalière (kgCO2eq)</h3>
+                    <canvas id="daily-chart"></canvas>
+                </div>
+            </div>
+        </div>
+    </main>
+</div>
+
+<script>
+    // --- GLOBAL VARIABLES ---
+    let co2Data = null;
+    let dailyChart = null;
+    const CSV_URL = 'carbon.csv';
+
+    // --- UTILITIES ---
+    function debounce(func, wait) {
+        let timeout;
+        return function executedFunction(...args) {
+            const later = () => {
+                clearTimeout(timeout);
+                func(...args);
+            };
+            clearTimeout(timeout);
+            timeout = setTimeout(later, wait);
+        };
+    }
+
+    // --- INITIALIZATION ---
+    document.addEventListener('DOMContentLoaded', () => {
+        loadCO2Data();
+        setupEventListeners();
+    });
+
+    async function loadCO2Data() {
+        try {
+            const response = await fetch(CSV_URL);
+            if (!response.ok) {
+                throw new Error(`HTTP error! status: ${response.status}`);
+            }
+            const csvText = await response.text();
+
+            const lines = csvText.split('\n').slice(1);
+            const parsedData = {};
+            let lastCo2Value = 0;
+
+            for (const line of lines) {
+                const parts = line.split(',');
+                if (parts.length < 4) continue;
+                const date = parts[1];
+                const time = parts[2];
+                let co2Value = parseInt(parts[3], 10);
+                if (isNaN(co2Value)) {
+                    co2Value = lastCo2Value;
+                } else {
+                    lastCo2Value = co2Value;
+                }
+                if (!parsedData[date]) parsedData[date] = {};
+                parsedData[date][time] = co2Value;
+            }
+            co2Data = parsedData;
+
+            document.getElementById('loader').style.display = 'none';
+            document.getElementById('main-content').classList.remove('hidden');
+
+            generateSchedulers();
+            calculateFootprint(); // Initial calculation
+
+        } catch (error) {
+            console.error("Failed to load or parse CSV file:", error);
+            document.getElementById('loader').innerHTML = '<p class="text-red-500">Erreur: Impossible de charger le fichier de données CO2. Veuillez vérifier la console.</p>';
+        }
+    }
+
+    function setupEventListeners() {
+        const btnSimple = document.getElementById('btn-simple');
+        const btnAdvanced = document.getElementById('btn-advanced');
+        const simpleModeDiv = document.getElementById('simple-mode');
+        const advancedModeDiv = document.getElementById('advanced-mode');
+
+        const debouncedCalculate = debounce(calculateFootprint, 250);
+
+        btnSimple.addEventListener('click', () => {
+            simpleModeDiv.classList.remove('hidden');
+            advancedModeDiv.classList.add('hidden');
+            btnSimple.classList.add('bg-white', 'shadow');
+            btnSimple.classList.remove('bg-transparent');
+            btnAdvanced.classList.remove('bg-white', 'shadow');
+            btnAdvanced.classList.add('bg-transparent');
+            debouncedCalculate();
+        });
+
+        btnAdvanced.addEventListener('click', () => {
+            simpleModeDiv.classList.add('hidden');
+            advancedModeDiv.classList.remove('hidden');
+            btnAdvanced.classList.add('bg-white', 'shadow');
+            btnAdvanced.classList.remove('bg-transparent');
+            btnSimple.classList.remove('bg-white', 'shadow');
+            btnSimple.classList.add('bg-transparent');
+            debouncedCalculate();
+        });
+
+        // Live calculation listeners for all inputs and schedulers
+        document.querySelectorAll('.live-update').forEach(el => {
+            el.addEventListener('input', debouncedCalculate);
+        });
+        document.getElementById('hourly-scheduler').addEventListener('change', debouncedCalculate);
+        document.getElementById('daily-scheduler').addEventListener('change', debouncedCalculate);
+        document.getElementById('monthly-scheduler').addEventListener('change', debouncedCalculate);
+    }
+
+
+    // --- UI GENERATION ---
+    function generateSchedulers() {
+        const hourlyScheduler = document.getElementById('hourly-scheduler');
+        const dailyScheduler = document.getElementById('daily-scheduler');
+        const monthlyScheduler = document.getElementById('monthly-scheduler');
+
+        // Hourly scheduler
+        let hourlyHtml = '';
+        for (let hour = 0; hour < 24; hour++) {
+            const isChecked = hour >= 9 && hour < 17; // Default 9am-5pm
+            hourlyHtml += `<div class="flex items-center"><input type="checkbox" id="hour-${hour}" class="h-4 w-4 rounded hourly-cb" data-hour="${hour}" ${isChecked ? 'checked' : ''}><label for="hour-${hour}" class="ml-2 text-sm">${String(hour).padStart(2, '0')}h</label></div>`;
+        }
+        hourlyScheduler.innerHTML = hourlyHtml;
+
+        // Daily scheduler
+        const days = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+        let dailyHtml = '';
+        days.forEach((day, dayIndex) => {
+            const isChecked = dayIndex < 5; // Default Mon-Fri
+            dailyHtml += `<div class="flex items-center"><input type="checkbox" id="day-${dayIndex}" class="h-4 w-4 rounded daily-cb" data-day="${dayIndex}" ${isChecked ? 'checked' : ''}><label for="day-${dayIndex}" class="ml-2 text-sm">${day}</label></div>`;
+        });
+        dailyScheduler.innerHTML = dailyHtml;
+
+        // Monthly scheduler
+        const months = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Jui', 'Aoû', 'Sep', 'Oct', 'Nov', 'Déc'];
+        let monthlyHtml = '';
+        months.forEach((month, monthIndex) => {
+            monthlyHtml += `<div class="flex items-center"><input type="checkbox" id="month-${monthIndex}" class="h-4 w-4 rounded monthly-cb" data-month="${monthIndex}" checked><label for="month-${monthIndex}" class="ml-2 text-sm">${month}</label></div>`;
+        });
+        monthlyScheduler.innerHTML = monthlyHtml;
+    }
+
+    // --- CORE CALCULATION LOGIC ---
+    function calculateFootprint() {
+        if (!co2Data) return;
+
+        const mode = document.getElementById('simple-mode').classList.contains('hidden') ? 'advanced' : 'simple';
+
+        let params;
+        try {
+            if (mode === 'simple') {
+                const avgHours = parseFloat(document.getElementById('simple-hours').value);
+                params = {
+                    vmVCPU: parseFloat(document.getElementById('simple-vcpu').value),
+                    serverVCPU: 64, allocatedVCPU: 48, serverPowerW: 500, pue: 1.4, lifespanY: 4, fabFootprintKg: 1500,
+                    schedule: createScheduleFromAverage(avgHours)
+                };
+            } else {
+                params = {
+                    vmVCPU: parseFloat(document.getElementById('adv-vm-vcpu').value),
+                    serverVCPU: parseFloat(document.getElementById('adv-server-vcpu').value),
+                    allocatedVCPU: parseFloat(document.getElementById('adv-allocated-vcpu').value),
+                    serverPowerW: parseFloat(document.getElementById('adv-power').value),
+                    pue: parseFloat(document.getElementById('adv-pue').value),
+                    lifespanY: parseFloat(document.getElementById('adv-lifespan').value),
+                    fabFootprintKg: parseFloat(document.getElementById('adv-fab-footprint').value),
+                    schedule: getScheduleFromCheckboxes()
+                };
+            }
+        } catch (e) { return; }
+
+        if (Object.values(params).some(p => isNaN(p) && typeof p === 'number')) {
+            return;
+        }
+
+        let totalOperationalFootprintG = 0;
+        let totalActiveHours = 0;
+        const dailyFootprint = Array(366).fill(0);
+
+        const startDate = new Date('2023-01-01T00:00:00');
+        const endDate = new Date('2023-12-31T23:45:00');
+
+        for (let d = new Date(startDate); d <= endDate; d.setMinutes(d.getMinutes() + 15)) {
+            const dayOfWeek = (d.getDay() + 6) % 7;
+            const month = d.getMonth();
+            const hour = d.getHours();
+            const dayOfYear = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / (1000 * 60 * 60 * 24));
+
+            const isActive = params.schedule.hours[hour] && params.schedule.days[dayOfWeek] && params.schedule.months[month];
+
+            if (isActive) {
+                totalActiveHours += 0.25;
+                const dateStr = d.toISOString().split('T')[0];
+                const timeStr = d.toTimeString().substring(0, 5);
+                const co2Intensity = co2Data[dateStr]?.[timeStr] || 0;
+                const serverPowerKW = params.serverPowerW / 1000;
+                const operationalKey = params.serverVCPU > 0 ? params.vmVCPU / params.serverVCPU : 0;
+                const intervalFootprintG = serverPowerKW * params.pue * operationalKey * co2Intensity * 0.25;
+                totalOperationalFootprintG += intervalFootprintG;
+                dailyFootprint[dayOfYear] += intervalFootprintG;
+            }
+        }
+
+        const lifespanH = params.lifespanY * 365.25 * 24;
+        const fabFootprintG = params.fabFootprintKg * 1000;
+        const amortizationFactor = params.allocatedVCPU > 0 ? (params.vmVCPU / params.allocatedVCPU) : 0;
+        const totalAmortizedFootprintG = lifespanH > 0 ? (fabFootprintG / lifespanH) * totalActiveHours * amortizationFactor : 0;
+
+        displayResults({
+            operational: totalOperationalFootprintG / 1000,
+            amortized: totalAmortizedFootprintG / 1000,
+            total: (totalOperationalFootprintG + totalAmortizedFootprintG) / 1000,
+            daily: dailyFootprint.map(g => g / 1000),
+            params: params,
+            activeHours: totalActiveHours
+        });
+    }
+
+    function createScheduleFromAverage(avgHours) {
+        const schedule = {
+            hours: Array(24).fill(false),
+            days: Array(7).fill(false),
+            months: Array(12).fill(true)
+        };
+        for (let day = 0; day < 5; day++) {
+            schedule.days[day] = true;
+        }
+        const hoursCount = Math.min(24, Math.max(0, Math.round(avgHours)));
+        for (let i = 0; i < hoursCount; i++) {
+            const hourIndex = (9 + i) % 24;
+            schedule.hours[hourIndex] = true;
+        }
+        return schedule;
+    }
+
+    function getScheduleFromCheckboxes() {
+        const schedule = {
+            hours: Array(24).fill(false),
+            days: Array(7).fill(false),
+            months: Array(12).fill(false)
+        };
+        document.querySelectorAll('.hourly-cb:checked').forEach(cb => {
+            schedule.hours[cb.dataset.hour] = true;
+        });
+        document.querySelectorAll('.daily-cb:checked').forEach(cb => {
+            schedule.days[cb.dataset.day] = true;
+        });
+        document.querySelectorAll('.monthly-cb:checked').forEach(cb => {
+            schedule.months[cb.dataset.month] = true;
+        });
+        return schedule;
+    }
+
+
+    // --- DISPLAY RESULTS ---
+    function displayResults(results) {
+        const resultsSection = document.getElementById('results-section');
+        resultsSection.classList.remove('hidden');
+
+        document.getElementById('result-operational').textContent = `${results.operational.toFixed(2)} kgCO2eq`;
+        document.getElementById('result-amortized').textContent = `${results.amortized.toFixed(2)} kgCO2eq`;
+        document.getElementById('result-total').textContent = `${results.total.toFixed(2)} kgCO2eq`;
+
+        displayEquations(results.params, results.activeHours);
+        drawChart(results.daily);
+    }
+
+    function displayEquations(params, activeHours) {
+        const p = params;
+        const equationsDiv = document.getElementById('equations');
+        const safeAllocatedVCPU = p.allocatedVCPU > 0 ? p.allocatedVCPU : 1;
+        const safeServerVCPU = p.serverVCPU > 0 ? p.serverVCPU : 1;
+
+        equationsDiv.innerHTML = `
+        <h4 class="font-semibold text-gray-700">Empreinte Opérationnelle</h4>
+        <div>$$ E_{Op} = \\sum_{t \\in T_{active}} (P_{serveur} \\cdot PUE \\cdot Clé_{Op}) \\cdot I(t) \\cdot \\Delta t $$</div>
+        <p class="pl-4 text-gray-600">
+            = (\\frac{${p.serverPowerW}W}{1000} \\cdot ${p.pue} \\cdot \\frac{${p.vmVCPU}}{${safeServerVCPU}}) \\cdot \\sum I(t) \\cdot 0.25h
+        </p>
+        <h4 class="font-semibold text-gray-700 mt-4">Empreinte Amortie</h4>
+        <div>$$ E_{Amortie} = \\frac{E_{fab}}{\\text{Durée}_{vie}} \\cdot T_{active} \\cdot F_{amort} $$</div>
+         <p class="pl-4 text-gray-600">
+            = \\frac{${p.fabFootprintKg} kg}{${p.lifespanY}a \\cdot 8766h} \\cdot ${activeHours.toFixed(0)}h \\cdot \\frac{${p.vmVCPU}}{${safeAllocatedVCPU}}
+        </p>
+    `;
+
+        if (window.renderMathInElement) {
+            renderMathInElement(equationsDiv);
+        }
+    }
+
+    function drawChart(dailyData) {
+        const ctx = document.getElementById('daily-chart').getContext('2d');
+        const labels = Array.from({length: 365}, (_, i) => {
+            const date = new Date(2023, 0, i + 1);
+            return date.toLocaleDateString('fr-FR', { month: 'short', day: 'numeric' });
+        });
+
+        if (dailyChart) {
+            dailyChart.destroy();
+        }
+
+        dailyChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'Empreinte CO2 journalière',
+                    data: dailyData.slice(1, 366),
+                    borderColor: 'rgb(79, 70, 229)',
+                    backgroundColor: 'rgba(79, 70, 229, 0.1)',
+                    borderWidth: 2,
+                    pointRadius: 0,
+                    fill: true,
+                    tension: 0.4
+                }]
+            },
+            options: {
+                scales: {
+                    y: { beginAtZero: true, title: { display: true, text: 'kgCO2eq' } },
+                    x: { ticks: { maxTicksLimit: 12, autoSkip: true } }
+                },
+                plugins: { legend: { display: false } }
+            }
+        });
+    }
+</script>
+
+</body>
+</html>
+
