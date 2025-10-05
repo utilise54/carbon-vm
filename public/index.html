@@ -128,15 +128,33 @@
 
                         <div class="space-y-6">
                             <div>
-                                <h4 class="font-medium mb-2">Heures de la journée</h4>
+                                <div class="flex items-center justify-between mb-2">
+                                    <h4 class="font-medium">Heures de la journée</h4>
+                                    <div class="space-x-2">
+                                        <button type="button" id="btn-hourly-all" class="text-xs px-2 py-1 rounded bg-gray-100 hover:bg-gray-200">Tout sélectionner</button>
+                                        <button type="button" id="btn-hourly-none" class="text-xs px-2 py-1 rounded bg-gray-100 hover:bg-gray-200">Tout désélectionner</button>
+                                    </div>
+                                </div>
                                 <div id="hourly-scheduler" class="grid grid-cols-6 md:grid-cols-8 lg:grid-cols-12 gap-x-4 gap-y-2"></div>
                             </div>
                             <div>
-                                <h4 class="font-medium mb-2">Jours de la semaine</h4>
+                                <div class="flex items-center justify-between mb-2">
+                                    <h4 class="font-medium">Jours de la semaine</h4>
+                                    <div class="space-x-2">
+                                        <button type="button" id="btn-daily-all" class="text-xs px-2 py-1 rounded bg-gray-100 hover:bg-gray-200">Tout sélectionner</button>
+                                        <button type="button" id="btn-daily-none" class="text-xs px-2 py-1 rounded bg-gray-100 hover:bg-gray-200">Tout désélectionner</button>
+                                    </div>
+                                </div>
                                 <div id="daily-scheduler" class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-7 gap-x-4 gap-y-2"></div>
                             </div>
                             <div>
-                                <h4 class="font-medium mb-2">Mois de l'année</h4>
+                                <div class="flex items-center justify-between mb-2">
+                                    <h4 class="font-medium">Mois de l'année</h4>
+                                    <div class="space-x-2">
+                                        <button type="button" id="btn-monthly-all" class="text-xs px-2 py-1 rounded bg-gray-100 hover:bg-gray-200">Tout sélectionner</button>
+                                        <button type="button" id="btn-monthly-none" class="text-xs px-2 py-1 rounded bg-gray-100 hover:bg-gray-200">Tout désélectionner</button>
+                                    </div>
+                                </div>
                                 <div id="monthly-scheduler" class="grid grid-cols-4 md:grid-cols-6 lg:grid-cols-12 gap-x-4 gap-y-2"></div>
                             </div>
                         </div>
@@ -278,6 +296,27 @@
         document.getElementById('hourly-scheduler').addEventListener('change', debouncedCalculate);
         document.getElementById('daily-scheduler').addEventListener('change', debouncedCalculate);
         document.getElementById('monthly-scheduler').addEventListener('change', debouncedCalculate);
+
+        // Select/Deselect all buttons for schedulers
+        const evt = new Event('change', { bubbles: true });
+        const toggle = (containerSel, itemClass, value) => {
+            const container = document.querySelector(containerSel);
+            if (!container) return;
+            container.querySelectorAll('.' + itemClass).forEach(cb => { cb.checked = value; });
+            container.dispatchEvent(evt);
+        };
+        const btnHourAll = document.getElementById('btn-hourly-all');
+        const btnHourNone = document.getElementById('btn-hourly-none');
+        const btnDayAll = document.getElementById('btn-daily-all');
+        const btnDayNone = document.getElementById('btn-daily-none');
+        const btnMonthAll = document.getElementById('btn-monthly-all');
+        const btnMonthNone = document.getElementById('btn-monthly-none');
+        if (btnHourAll) btnHourAll.addEventListener('click', () => toggle('#hourly-scheduler', 'hourly-cb', true));
+        if (btnHourNone) btnHourNone.addEventListener('click', () => toggle('#hourly-scheduler', 'hourly-cb', false));
+        if (btnDayAll) btnDayAll.addEventListener('click', () => toggle('#daily-scheduler', 'daily-cb', true));
+        if (btnDayNone) btnDayNone.addEventListener('click', () => toggle('#daily-scheduler', 'daily-cb', false));
+        if (btnMonthAll) btnMonthAll.addEventListener('click', () => toggle('#monthly-scheduler', 'monthly-cb', true));
+        if (btnMonthNone) btnMonthNone.addEventListener('click', () => toggle('#monthly-scheduler', 'monthly-cb', false));
     }
 
 
@@ -448,17 +487,23 @@
         <h4 class="font-semibold text-gray-700">Empreinte Opérationnelle</h4>
         <div>$$ E_{Op} = \\sum_{t \\in T_{active}} (P_{serveur} \\cdot PUE \\cdot Clé_{Op}) \\cdot I(t) \\cdot \\Delta t $$</div>
         <p class="pl-4 text-gray-600">
-            = (\\frac{${p.serverPowerW}W}{1000} \\cdot ${p.pue} \\cdot \\frac{${p.vmVCPU}}{${safeServerVCPU}}) \\cdot \\sum I(t) \\cdot 0.25h
+           $$ = (\\frac{${p.serverPowerW}W}{1000} \\cdot ${p.pue} \\cdot \\frac{${p.vmVCPU}}{${safeServerVCPU}}) \\cdot \\sum I(t) \\cdot 0.25h $$
         </p>
         <h4 class="font-semibold text-gray-700 mt-4">Empreinte Amortie</h4>
         <div>$$ E_{Amortie} = \\frac{E_{fab}}{\\text{Durée}_{vie}} \\cdot T_{active} \\cdot F_{amort} $$</div>
          <p class="pl-4 text-gray-600">
-            = \\frac{${p.fabFootprintKg} kg}{${p.lifespanY}a \\cdot 8766h} \\cdot ${activeHours.toFixed(0)}h \\cdot \\frac{${p.vmVCPU}}{${safeAllocatedVCPU}}
+           $$ = \\frac{${p.fabFootprintKg} kg}{${p.lifespanY}a \\cdot 8766h} \\cdot ${activeHours.toFixed(0)}h \\cdot \\frac{${p.vmVCPU}}{${safeAllocatedVCPU}} $$
         </p>
     `;
 
         if (window.renderMathInElement) {
-            renderMathInElement(equationsDiv);
+            renderMathInElement(equationsDiv, {
+                delimiters: [
+                    {left: '$$', right: '$$', display: true},
+                    {left: '\\(', right: '\\)', display: false}
+                ],
+                throwOnError: false
+            });
         }
     }
 
