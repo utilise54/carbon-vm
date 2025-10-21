@@ -46,6 +46,16 @@ Les formules sont affichées en LaTeX et rendues avec KaTeX dans la section “�
 
 Si les équations ne s’affichent pas, vérifiez la connexion réseau (CDN) et que le navigateur n’empêche pas le chargement des scripts distants.
 
+## Déploiement CI/CD
+
+Ce projet est configuré pour un déploiement continu sur GitLab Pages et GitHub Pages.
+
+- **GitLab Pages**: Le déploiement est géré par le fichier `.gitlab-ci.yml`. À chaque push sur la branche `main`, le contenu du répertoire `public` est publié.
+
+- **GitHub Pages**: Le déploiement est géré par le workflow GitHub Actions défini dans `.github/workflows/deploy-pages.yml`. De même, à chaque push sur la branche `main`, le site est construit et déployé.
+
+Cette double configuration assure que le site est toujours à jour sur les deux plateformes.
+
 ## Licence
 
 MIT
